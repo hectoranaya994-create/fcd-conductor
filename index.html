@@ -56,6 +56,17 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Segoe 
 .trip-list-item{background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:10px;cursor:pointer;transition:all .2s;position:relative}
 .trip-list-item:active{transform:scale(.98)}
 .trip-list-item.in-progress{border-color:var(--yellow)}
+/* Futuros agrupados por día (se despliega al tocar) */
+.dia-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.dia-head{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dia-head:active{background:var(--bg3)}
+.dia-fecha{font-size:15px;font-weight:800;color:var(--text);text-transform:capitalize}
+.dia-sub{font-size:12px;color:var(--accent2);font-weight:600;margin-top:3px}
+.dia-cnt{margin-left:auto;background:var(--accent);color:#fff;border-radius:10px;min-width:22px;padding:2px 7px;font-size:12px;font-weight:700;text-align:center}
+.dia-chev{color:var(--text2);font-size:16px;transition:transform .2s}
+.dia-card.open .dia-chev{transform:rotate(180deg)}
+.dia-card.open .dia-head{border-bottom:1px solid var(--border)}
+.dia-body{padding:10px 10px 0}
 .trip-list-badge{position:absolute;top:12px;right:12px}
 .trip-list-id{font-size:11px;font-weight:700;color:var(--accent2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.6px}
 .trip-list-client{font-size:15px;font-weight:700;margin-bottom:8px}
@@ -377,6 +388,7 @@ const S = {
   gpsWatchId:null, lastLat:null, lastLng:null,
   accumulatedMiles:0, gpsGranted:false,
   viajesSubTab:'hoy', // 'hoy' | 'futuro'
+  diasAbiertos:{}, // Futuros: días desplegados {'2026-12-03':true}
 };
 const ADMIN_PHONE = '+15555550100';
 
@@ -625,7 +637,7 @@ function renderTripsList(){
     container.innerHTML=`${subtabsHtml}<div class="empty" style="padding-top:40px"><div class="empty-icon">🚗</div><div class="empty-title">${emptyTitle}</div><div class="empty-sub">${emptySub}</div></div>${mapsBtn}`;
     return;
   }
-  container.innerHTML=subtabsHtml+trips.map(t=>{
+  const tarjeta=t=>{
     const badge=t.status==='assigned'?
       `<span class="badge badge-gray">📋 Asignado</span>`:
       t.status==='onway'?
@@ -651,7 +663,33 @@ function renderTripsList(){
         ${inProgress?'▶ Toca para continuar':'Toca para iniciar'}
       </div>
     </div>`;
+  };
+  if(S.viajesSubTab!=='futuro'){ container.innerHTML=subtabsHtml+trips.map(tarjeta).join(''); return; }
+  // Futuros: un recuadro por día (fecha, horario y cantidad); al tocarlo se despliegan los viajes de ese día
+  const dias={};
+  trips.forEach(t=>{ const k=String(t.datetime||'').slice(0,10)||'sin-fecha'; (dias[k]=dias[k]||[]).push(t); });
+  container.innerHTML=subtabsHtml+Object.keys(dias).sort().map(k=>{
+    const lista=dias[k], open=!!S.diasAbiertos[k];
+    const hs=lista.map(t=>horaViaje(t.datetime)).filter(Boolean);
+    const rango=hs.length?(hs[0]===hs[hs.length-1]?hs[0]:hs[0]+' – '+hs[hs.length-1]):'';
+    return `<div class="dia-card ${open?'open':''}">
+      <div class="dia-head" onclick="toggleDia('${k}')">
+        <div><div class="dia-fecha">📅 ${fechaDia(k)}</div>${rango?`<div class="dia-sub">🕐 ${rango}</div>`:''}</div>
+        <span class="dia-cnt">${lista.length} ${lista.length===1?'viaje':'viajes'}</span>
+        <span class="dia-chev">▾</span>
+      </div>
+      ${open?`<div class="dia-body">${lista.map(tarjeta).join('')}</div>`:''}
+    </div>`;
   }).join('');
+}
+function toggleDia(k){ S.diasAbiertos[k]=!S.diasAbiertos[k]; renderTripsList(); }
+function fechaDia(k){
+  const m=String(k).match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return 'Sin fecha';
+  return new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString('es',{weekday:'long',day:'numeric',month:'short'});
+}
+function horaViaje(dt){
+  const m=String(dt||'').match(/T(\d{2}):(\d{2})/); if(!m) return '';
+  let h=+m[1]; const ap=h>=12?'PM':'AM'; h=h%12||12; return h+':'+m[2]+' '+ap;
 }
 
 function openTripDetail(tripKey){
